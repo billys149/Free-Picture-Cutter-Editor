@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="el" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ελεύθερη Περικοπή Εικόνας - Freehand Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        studio: {
+                            bg: '#090d16',
+                            panel: '#111827',
+                            card: '#1f2937',
+                            border: '#374151',
+                            accent: '#6366f1',
+                            accentHover: '#4f46e5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Διαφάνεια τύπου σκακιέρας για την προεπισκόπηση του αποτελέσματος */
+        .checkerboard {
+            background-color: #1e293b;
+            background-image: 
+                linear-gradient(45deg, #334155 25%, transparent 25%), 
+                linear-gradient(-45deg, #334155 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #334155 75%), 
+                linear-gradient(-45deg, transparent 75%, #334155 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* Προσαρμοσμένη μπάρα κύλισης */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        /* Αποτροπή επιλογής κειμένου κατά τη σχεδίαση σε οθόνες αφής */
+        canvas {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-studio-bg text-slate-100 font-sans min-h-screen flex flex-col overflow-x-hidden selection:bg-indigo-500 selection:text-white">
+
+    <!-- Επάνω Μπάρα Εργαλείων (Header) -->
+    <header class="border-b border-studio-border bg-studio-panel/90 backdrop-blur-md sticky top-0 z-30 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Λογότυπο & Τίτλος -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="scissors" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        Ελεύθερη Περικοπή
+                        <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Studio</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">Σχεδιάστε γύρω από το αντικείμενο που θέλετε να κρατήσετε</p>
+                </div>
+            </div>
+
+            <!-- Κύριες Ενέργειες -->
+            <div class="flex items-center gap-2">
+                <input type="file" id="file-input" accept="image/*" class="hidden">
+                <button id="btn-upload-header" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium border border-studio-border transition flex items-center gap-2 shadow-sm active:scale-95">
+                    <i data-lucide="image-plus" class="w-4 h-4 text-indigo-400"></i>
+                    <span>Νέα Φωτογραφία</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Κυρίως Περιοχή Εφαρμογής -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col lg:flex-row gap-5">
+
+        <!-- Αριστερή / Κεντρική Περιοχή Καμβά -->
+        <section class="flex-1 flex flex-col bg-studio-panel border border-studio-border rounded-2xl overflow-hidden shadow-xl min-h-[420px] sm:min-h-[540px] relative">
+            
+            <!-- Εργαλειοθήκη Σχεδίασης -->
+            <div id="editor-toolbar" class="hidden flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-900/80 border-b border-studio-border">
+                <!-- Επιλογή Λειτουργίας Σχεδίασης -->
+                <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-studio-border">
+                    <button id="mode-freehand" class="tool-btn active px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-indigo-600 text-white shadow transition" title="Ελεύθερο Σχέδιο (Λάσο)">
+                        <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                        <span>Ελεύθερη Σχεδίαση</span>
+                    </button>
+                    <button id="mode-polygon" class="tool-btn px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white transition" title="Κλικ για ευθείες γραμμές (Διπλό κλικ ή Enter για κλείσιμο)">
+                        <i data-lucide="hexagon" class="w-3.5 h-3.5"></i>
+                        <span>Πολύγωνο</span>
+                    </button>
+                </div>
+
+                <!-- Ενσωματωμένη Μπάρα Ζουμ στην Εργαλειοθήκη -->
+                <div id="zoom-bar" class="hidden items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-xl border border-studio-border">
+                    <button id="btn-zoom-out" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Σμίκρυνση (-)">
+                        <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <input type="range" id="zoom-slider" min="25" max="400" step="5" value="100" class="w-20 sm:w-28 accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg">
+                    <button id="btn-zoom-in" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Μεγέθυνση (+)">
+                        <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <span id="zoom-label" class="text-[11px] font-mono font-semibold text-indigo-300 min-w-[40px] text-center select-none">100%</span>
+                    <button id="btn-zoom-reset" class="px-1.5 py-0.5 rounded-md bg-slate-800/80 hover:bg-slate-700 text-[10px] font-medium text-slate-300 hover:text-white transition" title="Επαναφορά σε 100%">
+                        100%
+                    </button>
+                </div>
+
+                <!-- Ενέργειες Σχεδίου -->
+                <div class="flex items-center gap-2">
+                    <button id="btn-undo" disabled class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-indigo-600/30 hover:border-indigo-500/50 disabled:opacity-40 disabled:pointer-events-none text-slate-200 text-xs font-medium border border-studio-border flex items-center gap-1.5 transition" title="Αναίρεση τελευταίας κίνησης (Ctrl+Z)">
+                        <i data-lucide="undo-2" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Αναίρεση Κίνησης</span>
+                    </button>
+                    <button id="btn-clear" disabled class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 hover:text-rose-300 hover:border-rose-800/60 disabled:opacity-40 disabled:pointer-events-none text-slate-200 text-xs font-medium border border-studio-border flex items-center gap-1.5 transition" title="Καθαρισμός επιλογής">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Καθαρισμός</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Περιέκτης Καμβά / Ζώνη Αποθέσεως Αρχείου -->
+            <div id="canvas-stage" class="flex-1 relative flex items-center justify-center p-4 bg-[#070a11] overflow-auto">
+                
+                <!-- Αρχική Οθόνη Μεταφόρτωσης (Dropzone) -->
+                <div id="dropzone" class="w-full max-w-lg border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/50 hover:bg-indigo-950/10 rounded-2xl p-8 sm:p-12 text-center transition-all cursor-pointer group">
+                    <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-800 group-hover:bg-indigo-600/20 border border-slate-700 group-hover:border-indigo-500/40 flex items-center justify-center transition-transform group-hover:scale-105">
+                        <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-400"></i>
+                    </div>
+                    <h2 class="text-lg sm:text-xl font-semibold text-white mb-2">Προσθέστε μια φωτογραφία</h2>
+                    <p class="text-sm text-slate-400 mb-6 leading-relaxed">
+                        Σύρετε και αφήστε την εικόνα σας εδώ ή πατήστε το κουμπί για επιλογή από τον υπολογιστή σας.
+                    </p>
+                    <button type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition inline-flex items-center gap-2">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                        <span>Επιλογή Αρχείου</span>
+                    </button>
+                    <p class="text-[11px] text-slate-500 mt-4">Υποστηρίζονται PNG, JPG, WebP • Η επεξεργασία γίνεται τοπικά στη συσκευή σας</p>
+                </div>
+
+                <!-- Καμβάς Επεξεργασίας -->
+                <div id="canvas-wrapper" class="hidden relative flex items-center justify-center m-auto">
+                    <canvas id="editor-canvas" class="rounded-lg shadow-2xl border border-slate-800 cursor-crosshair"></canvas>
+                </div>
+
+                <!-- Μπάρα Μετακίνησης Αριστερά (Pan Left) -->
+                <button id="btn-pan-left" type="button" class="hidden absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-24 rounded-2xl bg-slate-900/90 hover:bg-indigo-600/90 active:scale-95 backdrop-blur-md border border-slate-700/80 text-slate-200 hover:text-white shadow-xl flex items-center justify-center transition" title="Μετακίνηση αριστερά">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Μπάρα Μετακίνησης Δεξιά (Pan Right) -->
+                <button id="btn-pan-right" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-24 rounded-2xl bg-slate-900/90 hover:bg-indigo-600/90 active:scale-95 backdrop-blur-md border border-slate-700/80 text-slate-200 hover:text-white shadow-xl flex items-center justify-center transition" title="Μετακίνηση δεξιά">
+                    <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Μπάρα Μετακίνησης Πάνω (Pan Up) -->
+                <button id="btn-pan-up" type="button" class="hidden absolute top-12 left-1/2 -translate-x-1/2 z-20 h-8 w-24 rounded-2xl bg-slate-900/90 hover:bg-indigo-600/90 active:scale-95 backdrop-blur-md border border-slate-700/80 text-slate-200 hover:text-white shadow-xl flex items-center justify-center transition" title="Μετακίνηση πάνω">
+                    <i data-lucide="chevron-up" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Μπάρα Μετακίνησης Κάτω (Pan Down) -->
+                <button id="btn-pan-down" type="button" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 h-8 w-24 rounded-2xl bg-slate-900/90 hover:bg-indigo-600/90 active:scale-95 backdrop-blur-md border border-slate-700/80 text-slate-200 hover:text-white shadow-xl flex items-center justify-center transition" title="Μετακίνηση κάτω">
+                    <i data-lucide="chevron-down" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Οδηγία επί της οθόνης -->
+                <div id="canvas-hint" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/90 backdrop-blur-md border border-slate-800 text-slate-300 text-xs px-3.5 py-1.5 rounded-full shadow-lg pointer-events-none whitespace-nowrap">
+                    Κρατήστε πατημένο το κλικ και σχεδιάστε γύρω από το αντικείμενο • Ροδέλα για ζουμ
+                </div>
+            </div>
+        </section>
+
+        <!-- Δεξιός Πίνακας: Ρυθμίσεις Περικοπής & Αποτέλεσμα -->
+        <aside class="w-full lg:w-96 flex flex-col gap-5">
+            
+            <!-- Κάρτα Επιλογών Περικοπής -->
+            <div class="bg-studio-panel border border-studio-border rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                        <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
+                        Ρυθμίσεις Περικοπής
+                    </h3>
+                    <span id="selection-status" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                        Καμία επιλογή
+                    </span>
+                </div>
+
+                <!-- Απάλυνση Άκρων (Feather) -->
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs">
+                        <label for="feather-range" class="text-slate-300 font-medium">Απάλυνση άκρων (Feather)</label>
+                        <span id="feather-value" class="text-indigo-400 font-mono">0 px</span>
+                    </div>
+                    <input type="range" id="feather-range" min="0" max="20" value="0" class="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg">
+                </div>
+
+                <!-- Αυτόματο Κόψιμο Περιθωρίων -->
+                <label class="flex items-center justify-between cursor-pointer pt-1">
+                    <span class="text-xs text-slate-300 font-medium">Αυτόματη προσαρμογή ορίων (Trim)</span>
+                    <input type="checkbox" id="auto-trim" checked class="w-4 h-4 rounded accent-indigo-600 cursor-pointer">
+                </label>
+
+                <!-- Κουμπί Εκτέλεσης Περικοπής -->
+                <button id="btn-crop" disabled class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2 active:scale-95">
+                    <i data-lucide="crop" class="w-4 h-4"></i>
+                    <span>Περικοπή Επιλογής</span>
+                </button>
+            </div>
+
+            <!-- Κάρτα Προεπισκόπησης Αποτελέσματος & Αποθήκευσης -->
+            <div id="result-card" class="bg-studio-panel border border-studio-border rounded-2xl p-5 shadow-xl flex flex-col gap-4 flex-1">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400"></i>
+                        Τελικό Αποτέλεσμα
+                    </h3>
+                    <span id="result-dimensions" class="text-[11px] font-mono text-slate-400"></span>
+                </div>
+
+                <!-- Περιοχή Προεπισκόπησης -->
+                <div id="result-preview-box" class="flex-1 min-h-[200px] rounded-xl checkerboard border border-studio-border flex items-center justify-center p-4 overflow-hidden relative">
+                    <div id="result-placeholder" class="text-center text-slate-500 text-xs px-4">
+                        <i data-lucide="image" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
+                        <p>Εδώ θα εμφανιστεί η περικομμένη εικόνα σας</p>
+                    </div>
+                    <img id="result-image" alt="Περικομμένη εικόνα" class="hidden max-w-full max-h-[260px] object-contain rounded shadow-lg">
+                </div>
+
+                <!-- Επιλογές Φόντου, Ονόματος, Μορφής & Αποθήκευσης -->
+                <div id="export-controls" class="hidden space-y-3 pt-1">
+                    <!-- Επιλογή Φόντου Εξαγωγής -->
+                    <div class="space-y-1.5">
+                        <span class="text-xs text-slate-400 block">Φόντο Εξαγωγής:</span>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-bg="transparent" class="bg-option-btn active flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border border-indigo-500 bg-indigo-500/15 text-xs font-medium text-white transition">
+                                <span class="w-3.5 h-3.5 rounded-full checkerboard border border-slate-500 inline-block"></span>
+                                <span>Διαφανές</span>
+                            </button>
+                            <button type="button" data-bg="#ffffff" class="bg-option-btn flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border border-studio-border bg-slate-800/60 hover:bg-slate-800 text-xs font-medium text-slate-300 transition">
+                                <span class="w-3.5 h-3.5 rounded-full bg-white border border-slate-400 inline-block"></span>
+                                <span>Λευκό</span>
+                            </button>
+                            <button type="button" data-bg="#000000" class="bg-option-btn flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border border-studio-border bg-slate-800/60 hover:bg-slate-800 text-xs font-medium text-slate-300 transition">
+                                <span class="w-3.5 h-3.5 rounded-full bg-black border border-slate-600 inline-block"></span>
+                                <span>Μαύρο</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Όνομα Αρχείου & Μορφή (Format) -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-2 space-y-1">
+                            <label for="export-filename" class="text-[11px] text-slate-400 block">Όνομα αρχείου:</label>
+                            <input type="text" id="export-filename" value="eikona-perikopi" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-studio-border text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition" placeholder="Όνομα αρχείου...">
+                        </div>
+                        <div class="space-y-1">
+                            <label for="export-format" class="text-[11px] text-slate-400 block">Μορφή:</label>
+                            <select id="export-format" class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-studio-border text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition cursor-pointer">
+                                <option value="image/png">PNG</option>
+                                <option value="image/jpeg">JPG</option>
+                                <option value="image/webp">WebP</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Κουμπί Αποθήκευσης στον Υπολογιστή (Save As Picker / Download) -->
+                    <button id="btn-save-as" class="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition active:scale-95">
+                        <i data-lucide="folder-down" class="w-4 h-4"></i>
+                        <span>Αποθήκευση στον Υπολογιστή</span>
+                    </button>
+
+                    <!-- Γρήγορη Λήψη στις Λήψεις -->
+                    <button id="btn-download" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-studio-border flex items-center justify-center gap-2 transition active:scale-95">
+                        <i data-lucide="download" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span>Γρήγορη Λήψη (Downloads)</span>
+                    </button>
+
+                    <button id="btn-back-to-edit" class="w-full py-2 px-3 rounded-xl text-xs text-slate-400 hover:text-white hover:bg-slate-800/70 transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                        <span>Επιστροφή στην επεξεργασία</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Πλαίσιο Μηνυμάτων (Toast Notification) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 border border-slate-700 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm">
+            <i id="toast-icon" data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+            <span id="toast-message">Μήνυμα</span>
+        </div>
+    </div>
+
+    <script>
+        // Αρχικοποίηση εικονιδίων Lucide
+        lucide.createIcons();
+
+        // --- Κατάσταση Εφαρμογής (State) ---
+        const state = {
+            image: null,
+            fileName: 'eikona-perikopi',
+            mode: 'freehand',      // 'freehand' | 'polygon'
+            points: [],            // Σημεία σε συντεταγμένες εικόνας (0..img.width, 0..img.height)
+            history: [],           // Ιστορικό κινήσεων για αναίρεση (Undo)
+            isDrawing: false,
+            isClosed: false,
+            hoverPoint: null,
+            baseScale: 1,          // Αρχική κλίμακα προσαρμογής εικόνας στον χώρο
+            zoom: 1,               // Πολλαπλασιαστής ζουμ (0.25 .. 4.0)
+            scale: 1,              // Συνολική κλίμακα canvas / πραγματική εικόνα
+            panOffset: { x: 0, y: 0 }, // Ελεύθερη μετατόπιση εικόνας σε px (επιτρέπει μετακίνηση εκτός πλαισίου)
+            spacePressed: false,
+            isPanning: false,
+            panStart: { x: 0, y: 0, offsetX: 0, offsetY: 0 },
+            feather: 0,
+            autoTrim: true,
+            exportBg: 'transparent',
+            croppedCanvas: null,
+            dashOffset: 0
+        };
+
+        // --- Αναφορές DOM ---
+        const fileInput = document.getElementById('file-input');
+        const btnUploadHeader = document.getElementById('btn-upload-header');
+        const dropzone = document.getElementById('dropzone');
+        const canvasStage = document.getElementById('canvas-stage');
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+        const canvas = document.getElementById('editor-canvas');
+        const ctx = canvas.getContext('2d');
+        const editorToolbar = document.getElementById('editor-toolbar');
+        const canvasHint = document.getElementById('canvas-hint');
+
+        const modeFreehandBtn = document.getElementById('mode-freehand');
+        const modePolygonBtn = document.getElementById('mode-polygon');
+        const btnUndo = document.getElementById('btn-undo');
+        const btnClear = document.getElementById('btn-clear');
+
+        const zoomBar = document.getElementById('zoom-bar');
+        const zoomSlider = document.getElementById('zoom-slider');
+        const zoomLabel = document.getElementById('zoom-label');
+        const btnZoomIn = document.getElementById('btn-zoom-in');
+        const btnZoomOut = document.getElementById('btn-zoom-out');
+        const btnZoomReset = document.getElementById('btn-zoom-reset');
+
+        const btnPanLeft = document.getElementById('btn-pan-left');
+        const btnPanRight = document.getElementById('btn-pan-right');
+        const btnPanUp = document.getElementById('btn-pan-up');
+        const btnPanDown = document.getElementById('btn-pan-down');
+
+        const featherRange = document.getElementById('feather-range');
+        const featherValue = document.getElementById('feather-value');
+        const autoTrimCheckbox = document.getElementById('auto-trim');
+        const btnCrop = document.getElementById('btn-crop');
+        const selectionStatus = document.getElementById('selection-status');
+
+        const resultPlaceholder = document.getElementById('result-placeholder');
+        const resultImage = document.getElementById('result-image');
+        const resultDimensions = document.getElementById('result-dimensions');
+        const exportControls = document.getElementById('export-controls');
+        const bgOptionBtns = document.querySelectorAll('.bg-option-btn');
+        const exportFilenameInput = document.getElementById('export-filename');
+        const exportFormatSelect = document.getElementById('export-format');
+        const btnSaveAs = document.getElementById('btn-save-as');
+        const btnDownload = document.getElementById('btn-download');
+        const btnBackToEdit = document.getElementById('btn-back-to-edit');
+
+        // --- Βοηθητική συνάρτηση ειδοποιήσεων (Toast) ---
+        let toastTimeout;
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            toastIcon.setAttribute('data-lucide', type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info');
+            toastIcon.className = `w-4 h-4 ${type === 'success' ? 'text-emerald-400' : type === 'error' ? 'text-rose-400' : 'text-indigo-400'}`;
+            lucide.createIcons();
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // --- Διαχείριση Μεταφόρτωσης Αρχείου ---
+        function triggerFileSelect() {
+            fileInput.click();
+        }
+
+        btnUploadHeader.addEventListener('click', triggerFileSelect);
+        dropzone.addEventListener('click', triggerFileSelect);
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                loadImageFile(e.target.files[0]);
+            }
+        });
+
+        // Drag & Drop υποστήριξη
+        canvasStage.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('border-indigo-500', 'bg-indigo-950/20');
+        });
+
+        canvasStage.addEventListener('dragleave', () => {
+            dropzone.classList.remove('border-indigo-500', 'bg-indigo-950/20');
+        });
+
+        canvasStage.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-indigo-500', 'bg-indigo-950/20');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                loadImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        function loadImageFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast('Παρακαλώ επιλέξτε ένα έγκυρο αρχείο εικόνας.', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    state.image = img;
+                    state.fileName = file.name.replace(/\.[^/.]+$/, '') || 'eikona';
+                    if (exportFilenameInput) {
+                        exportFilenameInput.value = `${state.fileName}-perikopi`;
+                    }
+                    state.history = [];
+                    state.zoom = 1;
+                    state.panOffset = { x: 0, y: 0 };
+                    updateZoomUI();
+                    resetSelection();
+                    resetResult();
+
+                    // Εμφάνιση του περιβάλλοντος επεξεργασίας
+                    dropzone.classList.add('hidden');
+                    canvasWrapper.classList.remove('hidden');
+                    editorToolbar.classList.remove('hidden');
+                    editorToolbar.classList.add('flex');
+                    canvasHint.classList.remove('hidden');
+                    zoomBar.classList.remove('hidden');
+                    zoomBar.classList.add('flex');
+                    btnPanLeft.classList.remove('hidden');
+                    btnPanRight.classList.remove('hidden');
+                    btnPanUp.classList.remove('hidden');
+                    btnPanDown.classList.remove('hidden');
+
+                    resizeCanvas();
+                    showToast('Η φωτογραφία φορτώθηκε! Σχεδιάστε το περίγραμμα.', 'success');
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- Προσαρμογή Διαστάσεων Καμβά & Ζουμ ---
+        function resizeCanvas() {
+            if (!state.image) return;
+
+            const stageRect = canvasStage.getBoundingClientRect();
+            const maxW = Math.max(260, stageRect.width - 72);
+            const maxH = Math.max(260, stageRect.height - 96);
+
+            const scaleX = maxW / state.image.width;
+            const scaleY = maxH / state.image.height;
+            state.baseScale = Math.min(1, scaleX, scaleY);
+            state.scale = state.baseScale * state.zoom;
+
+            canvas.width = Math.round(state.image.width * state.scale);
+            canvas.height = Math.round(state.image.height * state.scale);
+
+            renderCanvas();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        function setZoom(newZoom) {
+            if (!state.image) return;
+            const clamped = Math.min(4, Math.max(0.25, newZoom));
+            if (Math.abs(clamped - state.zoom) < 0.001) return;
+
+            const ratio = clamped / state.zoom;
+            state.panOffset.x *= ratio;
+            state.panOffset.y *= ratio;
+
+            state.zoom = clamped;
+            updateZoomUI();
+            resizeCanvas();
+        }
+
+        function updateZoomUI() {
+            const pct = Math.round(state.zoom * 100);
+            zoomSlider.value = pct;
+            zoomLabel.textContent = `${pct}%`;
+        }
+
+        function applyPanOffset() {
+            canvasWrapper.style.transform = `translate(${state.panOffset.x}px, ${state.panOffset.y}px)`;
+        }
+
+        zoomSlider.addEventListener('input', (e) => {
+            setZoom(parseInt(e.target.value, 10) / 100);
+        });
+
+        btnZoomIn.addEventListener('click', () => setZoom(state.zoom + 0.25));
+        btnZoomOut.addEventListener('click', () => setZoom(state.zoom - 0.25));
+        btnZoomReset.addEventListener('click', () => {
+            state.panOffset = { x: 0, y: 0 };
+            setZoom(1);
+            showToast('Επαναφορά ζουμ στο 100% και κεντράρισμα');
+        });
+
+        // Ζουμ με ροδέλα ποντικιού πάνω στον καμβά
+        canvasStage.addEventListener('wheel', (e) => {
+            if (!state.image) return;
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.15 : -0.15;
+            setZoom(state.zoom + delta);
+        }, { passive: false });
+
+        // --- Μπάρες Μετακίνησης (Αριστερά, Δεξιά, Πάνω, Κάτω) με ελεύθερη κίνηση εκτός πλαισίου ---
+        let panInterval = null;
+        function stepPan(dx, dy) {
+            if (!state.image) return;
+            state.panOffset.x += dx;
+            state.panOffset.y += dy;
+            applyPanOffset();
+        }
+
+        function startDirectionalPan(dx, dy) {
+            if (!state.image) return;
+            stepPan(dx, dy);
+            clearInterval(panInterval);
+            panInterval = setInterval(() => {
+                stepPan(dx * 0.5, dy * 0.5);
+            }, 45);
+        }
+
+        function stopDirectionalPan() {
+            clearInterval(panInterval);
+            panInterval = null;
+        }
+
+        function bindPanButton(btn, dx, dy) {
+            btn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                startDirectionalPan(dx, dy);
+            });
+            btn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startDirectionalPan(dx, dy);
+            }, { passive: false });
+        }
+
+        bindPanButton(btnPanLeft, 65, 0);
+        bindPanButton(btnPanRight, -65, 0);
+        bindPanButton(btnPanUp, 0, 65);
+        bindPanButton(btnPanDown, 0, -65);
+
+        window.addEventListener('mouseup', stopDirectionalPan);
+        window.addEventListener('touchend', stopDirectionalPan);
+
+        // --- Εναλλαγή Εργαλείων (Ελεύθερη Σχεδίαση / Πολύγωνο) ---
+        function setToolMode(mode) {
+            state.mode = mode;
+            const freehandIcon = modeFreehandBtn.querySelector('svg, i');
+            const polygonIcon = modePolygonBtn.querySelector('svg, i');
+
+            if (mode === 'freehand') {
+                modeFreehandBtn.className = 'tool-btn active px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-indigo-600 text-white shadow transition';
+                modePolygonBtn.className = 'tool-btn px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white transition';
+                if (freehandIcon) freehandIcon.classList.remove('text-indigo-400');
+                if (polygonIcon) polygonIcon.classList.add('text-indigo-400');
+                canvasHint.textContent = 'Κρατήστε πατημένο το κλικ και σχεδιάστε γύρω από το αντικείμενο • Ροδέλα για ζουμ';
+            } else {
+                modePolygonBtn.className = 'tool-btn active px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-indigo-600 text-white shadow transition';
+                modeFreehandBtn.className = 'tool-btn px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white transition';
+                if (polygonIcon) polygonIcon.classList.remove('text-indigo-400');
+                if (freehandIcon) freehandIcon.classList.add('text-indigo-400');
+                canvasHint.textContent = 'Κάντε κλικ για γωνίες • Κάντε κλικ στο αρχικό σημείο ή διπλό κλικ για κλείσιμο';
+            }
+            if (state.points.length > 0 || state.croppedCanvas) {
+                saveHistorySnapshot();
+            }
+            resetSelection();
+        }
+
+        modeFreehandBtn.addEventListener('click', () => setToolMode('freehand'));
+        modePolygonBtn.addEventListener('click', () => setToolMode('polygon'));
+
+        // --- Μετατροπή Συντεταγμένων Οθόνης σε Συντεταγμένες Εικόνας ---
+        function getImageCoords(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.max(0, Math.min(state.image.width, (clientX - rect.left) / state.scale));
+            const y = Math.max(0, Math.min(state.image.height, (clientY - rect.top) / state.scale));
+            return { x, y };
+        }
+
+        function distance(p1, p2) {
+            return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        }
+
+        // --- Ιστορικό & Συμβάντα Ποντικιού / Αφής στον Καμβά ---
+        const saveHistorySnapshot = () => {
+            if (!state || !Array.isArray(state.history)) return;
+            state.history.push({
+                points: Array.isArray(state.points) ? state.points.map(p => ({ x: p.x, y: p.y })) : [],
+                isClosed: Boolean(state.isClosed),
+                croppedCanvas: state.croppedCanvas || null
+            });
+            if (state.history.length > 40) {
+                state.history.shift();
+            }
+        };
+
+        function handlePointerDown(clientX, clientY) {
+            if (!state.image || state.spacePressed || state.isPanning) return;
+            const pt = getImageCoords(clientX, clientY);
+
+            if (state.mode === 'freehand') {
+                saveHistorySnapshot();
+                state.points = [pt];
+                state.isDrawing = true;
+                state.isClosed = false;
+                updateSelectionUI();
+            } else if (state.mode === 'polygon') {
+                saveHistorySnapshot();
+                if (state.isClosed) {
+                    state.points = [pt];
+                    state.isClosed = false;
+                } else {
+                    if (state.points.length >= 3) {
+                        const firstPt = state.points[0];
+                        const distOnCanvas = distance(pt, firstPt) * state.scale;
+                        if (distOnCanvas < 16) {
+                            closePolygon(false);
+                            return;
+                        }
+                    }
+                    state.points.push(pt);
+                }
+                updateSelectionUI();
+            }
+        }
+
+        function handlePointerMove(clientX, clientY) {
+            if (!state.image || state.isPanning) return;
+            const pt = getImageCoords(clientX, clientY);
+
+            if (state.mode === 'freehand' && state.isDrawing) {
+                const lastPt = state.points[state.points.length - 1];
+                if (distance(pt, lastPt) * state.scale >= 2.5) {
+                    state.points.push(pt);
+                }
+            } else if (state.mode === 'polygon' && !state.isClosed && state.points.length > 0) {
+                state.hoverPoint = pt;
+            }
+        }
+
+        function handlePointerUp() {
+            if (state.mode === 'freehand' && state.isDrawing) {
+                state.isDrawing = false;
+                if (state.points.length >= 5) {
+                    state.isClosed = true;
+                    showToast('Το περίγραμμα ολοκληρώθηκε! Πατήστε «Περικοπή Επιλογής».', 'success');
+                } else {
+                    if (state.history.length > 0) state.history.pop();
+                    state.points = [];
+                    showToast('Σχεδιάστε ένα μεγαλύτερο κλειστό σχήμα.', 'info');
+                }
+                updateSelectionUI();
+            }
+        }
+
+        function closePolygon(recordHistory = true) {
+            if (state.points.length >= 3) {
+                if (recordHistory) saveHistorySnapshot();
+                state.isClosed = true;
+                state.hoverPoint = null;
+                updateSelectionUI();
+                showToast('Το πολύγωνο έκλεισε! Πατήστε «Περικοπή Επιλογής».', 'success');
+            }
+        }
+
+        // Mouse Events & Panning (Space + Drag ή Μεσαίο Κλικ)
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 1 || (e.button === 0 && state.spacePressed)) {
+                e.preventDefault();
+                state.isPanning = true;
+                state.panStart = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    offsetX: state.panOffset.x,
+                    offsetY: state.panOffset.y
+                };
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+            if (e.button !== 0) return;
+            handlePointerDown(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (state.isPanning) {
+                const dx = e.clientX - state.panStart.x;
+                const dy = e.clientY - state.panStart.y;
+                state.panOffset.x = state.panStart.offsetX + dx;
+                state.panOffset.y = state.panStart.offsetY + dy;
+                applyPanOffset();
+                return;
+            }
+            handlePointerMove(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (state.isPanning) {
+                state.isPanning = false;
+                canvas.style.cursor = state.spacePressed ? 'grab' : 'crosshair';
+                return;
+            }
+            handlePointerUp();
+        });
+
+        canvas.addEventListener('dblclick', () => {
+            if (state.mode === 'polygon' && !state.isClosed) {
+                closePolygon();
+            }
+        });
+
+        // Spacebar για μετακίνηση καμβά (Pan)
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && state.image && document.activeElement.tagName !== 'INPUT') {
+                e.preventDefault();
+                if (!state.spacePressed) {
+                    state.spacePressed = true;
+                    canvas.style.cursor = 'grab';
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                state.spacePressed = false;
+                if (!state.isPanning) {
+                    canvas.style.cursor = 'crosshair';
+                }
+            }
+        });
+
+        // Touch Events για κινητά & tablet
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                e.preventDefault();
+                const touch = e.touches[0];
+                handlePointerDown(touch.clientX, touch.clientY);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1) {
+                e.preventDefault();
+                const touch = e.touches[0];
+                handlePointerMove(touch.clientX, touch.clientY);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            handlePointerUp();
+        }, { passive: false });
+
+        // Πλήκτρο Enter για κλείσιμο πολυγώνου, Ctrl+Z για αναίρεση & Escape για καθαρισμό
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && document.activeElement.tagName !== 'INPUT') {
+                e.preventDefault();
+                performUndo();
+            } else if (e.key === 'Enter' && state.mode === 'polygon' && !state.isClosed && state.points.length >= 3) {
+                closePolygon();
+            } else if (e.key === 'Escape' && state.points.length > 0) {
+                resetSelection();
+            }
+        });
+
+        // --- Αναίρεση & Καθαρισμός ---
+        function performUndo() {
+            if (state.history.length > 0) {
+                const prev = state.history.pop();
+                state.points = prev.points;
+                state.isClosed = prev.isClosed;
+                state.isDrawing = false;
+                if (prev.croppedCanvas !== state.croppedCanvas) {
+                    state.croppedCanvas = prev.croppedCanvas;
+                    if (state.croppedCanvas) {
+                        updateResultPreview();
+                    } else {
+                        resetResult();
+                    }
+                }
+                updateSelectionUI();
+                renderCanvas();
+                showToast('Αναιρέθηκε η τελευταία κίνηση.');
+                return;
+            }
+
+            if (state.points.length === 0) return;
+            if (state.mode === 'polygon') {
+                state.isClosed = false;
+                state.points.pop();
+            } else {
+                state.points = [];
+                state.isClosed = false;
+            }
+            updateSelectionUI();
+            renderCanvas();
+            showToast('Αναιρέθηκε η τελευταία κίνηση.');
+        }
+
+        btnUndo.addEventListener('click', performUndo);
+
+        btnClear.addEventListener('click', () => {
+            if (state.points.length > 0 || state.croppedCanvas) {
+                saveHistorySnapshot();
+            }
+            resetSelection();
+            showToast('Η επιλογή καθαρίστηκε.');
+        });
+
+        function resetSelection() {
+            state.points = [];
+            state.isDrawing = false;
+            state.isClosed = false;
+            state.hoverPoint = null;
+            updateSelectionUI();
+        }
+
+        function resetResult() {
+            state.croppedCanvas = null;
+            resultImage.classList.add('hidden');
+            resultImage.src = '';
+            resultPlaceholder.classList.remove('hidden');
+            exportControls.classList.add('hidden');
+            resultDimensions.textContent = '';
+        }
+
+        function updateSelectionUI() {
+            const hasPoints = state.points.length > 0;
+            const canUndo = hasPoints || state.history.length > 0;
+            btnUndo.disabled = !canUndo;
+            btnClear.disabled = !hasPoints;
+            btnCrop.disabled = !state.isClosed;
+
+            if (state.isClosed) {
+                selectionStatus.textContent = 'Έτοιμο για περικοπή';
+                selectionStatus.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium';
+            } else if (hasPoints) {
+                selectionStatus.textContent = state.mode === 'polygon' ? `${state.points.length} σημεία` : 'Σχεδίαση...';
+                selectionStatus.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+            } else {
+                selectionStatus.textContent = 'Καμία επιλογή';
+                selectionStatus.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+            }
+        }
+
+        // --- Σχεδίαση Καμβά & Εφέ Επιλογής ---
+        function renderCanvas() {
+            if (!state.image) return;
+
+            applyPanOffset();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Σχεδίαση της βασικής εικόνας
+            ctx.drawImage(state.image, 0, 0, canvas.width, canvas.height);
+
+            // 2. Αν υπάρχει κλειστή επιλογή, σκουραίνουμε ελαφρά ό,τι βρίσκεται εκτός επιλογής
+            if (state.isClosed && state.points.length >= 3) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(9, 13, 22, 0.58)';
+                ctx.beginPath();
+                ctx.rect(0, 0, canvas.width, canvas.height);
+
+                ctx.moveTo(state.points[0].x * state.scale, state.points[0].y * state.scale);
+                for (let i = 1; i < state.points.length; i++) {
+                    ctx.lineTo(state.points[i].x * state.scale, state.points[i].y * state.scale);
+                }
+                ctx.closePath();
+                ctx.fill('evenodd');
+                ctx.restore();
+            }
+
+            // 3. Σχεδίαση της διαδρομής επιλογής
+            if (state.points.length > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(state.points[0].x * state.scale, state.points[0].y * state.scale);
+
+                for (let i = 1; i < state.points.length; i++) {
+                    ctx.lineTo(state.points[i].x * state.scale, state.points[i].y * state.scale);
+                }
+
+                if (state.mode === 'polygon' && !state.isClosed && state.hoverPoint) {
+                    ctx.lineTo(state.hoverPoint.x * state.scale, state.hoverPoint.y * state.scale);
+                }
+
+                if (state.isClosed) {
+                    ctx.closePath();
+                }
+
+                // Εξωτερικό σκοτεινό περίγραμμα για υψηλή αντίθεση
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.stroke();
+
+                // Εσωτερική κινούμενη διακεκομμένη γραμμή
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = state.isClosed ? '#34d399' : '#818cf8';
+                ctx.setLineDash([6, 5]);
+                ctx.lineDashOffset = -state.dashOffset;
+                ctx.stroke();
+                ctx.restore();
+
+                // Σχεδίαση κόμβων στο εργαλείο Πολυγώνου
+                if (state.mode === 'polygon') {
+                    state.points.forEach((p, idx) => {
+                        const cx = p.x * state.scale;
+                        const cy = p.y * state.scale;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, idx === 0 && !state.isClosed ? 6 : 4, 0, Math.PI * 2);
+                        ctx.fillStyle = idx === 0 && !state.isClosed ? '#10b981' : '#ffffff';
+                        ctx.fill();
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = '#312e81';
+                        ctx.stroke();
+                    });
+                }
+            }
+        }
+
+        // Βρόχος κίνησης για τις διακεκομμένες γραμμές
+        function animate() {
+            if (state.image && state.points.length > 0) {
+                state.dashOffset = (state.dashOffset + 0.4) % 22;
+                renderCanvas();
+            }
+            requestAnimationFrame(animate);
+        }
+
+        // --- Ρυθμίσεις Απάλυνσης & Trim ---
+        featherRange.addEventListener('input', (e) => {
+            state.feather = parseInt(e.target.value, 10);
+            featherValue.textContent = `${state.feather} px`;
+        });
+
+        autoTrimCheckbox.addEventListener('change', (e) => {
+            state.autoTrim = e.target.checked;
+        });
+
+        // --- Εκτέλεση Περικοπής στην Πλήρη Ανάλυση της Εικόνας ---
+        btnCrop.addEventListener('click', () => {
+            if (!state.image || !state.isClosed || state.points.length < 3) return;
+            saveHistorySnapshot();
+
+            const imgW = state.image.width;
+            const imgH = state.image.height;
+
+            // 1. Υπολογισμός ορίων (Bounding Box) της επιλογής
+            let minX = imgW, minY = imgH, maxX = 0, maxY = 0;
+            for (const p of state.points) {
+                if (p.x < minX) minX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y > maxY) maxY = p.y;
+            }
+
+            const pad = state.feather * 2;
+            minX = Math.max(0, Math.floor(minX - pad));
+            minY = Math.max(0, Math.floor(minY - pad));
+            maxX = Math.min(imgW, Math.ceil(maxX + pad));
+            maxY = Math.min(imgH, Math.ceil(maxY + pad));
+
+            const outX = state.autoTrim ? minX : 0;
+            const outY = state.autoTrim ? minY : 0;
+            const outW = state.autoTrim ? Math.max(1, maxX - minX) : imgW;
+            const outH = state.autoTrim ? Math.max(1, maxY - minY) : imgH;
+
+            // 2. Δημιουργία offscreen καμβά πλήρους ανάλυσης
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = outW;
+            offCanvas.height = outH;
+            const offCtx = offCanvas.getContext('2d');
+
+            // 3. Δημιουργία μάσκας επιλογής
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = outW;
+            maskCanvas.height = outH;
+            const maskCtx = maskCanvas.getContext('2d');
+
+            if (state.feather > 0) {
+                maskCtx.filter = `blur(${state.feather}px)`;
+            }
+
+            maskCtx.fillStyle = '#000000';
+            maskCtx.beginPath();
+            maskCtx.moveTo(state.points[0].x - outX, state.points[0].y - outY);
+            for (let i = 1; i < state.points.length; i++) {
+                maskCtx.lineTo(state.points[i].x - outX, state.points[i].y - outY);
+            }
+            maskCtx.closePath();
+            maskCtx.fill();
+
+            // 4. Εφαρμογή της μάσκας πάνω στην αρχική εικόνα
+            offCtx.drawImage(maskCanvas, 0, 0);
+            offCtx.globalCompositeOperation = 'source-in';
+            offCtx.drawImage(state.image, -outX, -outY);
+            offCtx.globalCompositeOperation = 'source-over';
+
+            state.croppedCanvas = offCanvas;
+            updateResultPreview();
+            showToast('Η περικοπή ολοκληρώθηκε με επιτυχία!', 'success');
+        });
+
+        // --- Ενημέρωση Προεπισκόπησης & Επιλογής Φόντου ---
+        function updateResultPreview() {
+            if (!state.croppedCanvas) return;
+
+            const previewCanvas = document.createElement('canvas');
+            previewCanvas.width = state.croppedCanvas.width;
+            previewCanvas.height = state.croppedCanvas.height;
+            const pCtx = previewCanvas.getContext('2d');
+
+            if (state.exportBg !== 'transparent') {
+                pCtx.fillStyle = state.exportBg;
+                pCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+            }
+            pCtx.drawImage(state.croppedCanvas, 0, 0);
+
+            resultImage.src = previewCanvas.toDataURL('image/png');
+            resultImage.classList.remove('hidden');
+            resultPlaceholder.classList.add('hidden');
+            exportControls.classList.remove('hidden');
+            resultDimensions.textContent = `${previewCanvas.width} × ${previewCanvas.height} px`;
+        }
+
+        bgOptionBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                bgOptionBtns.forEach(b => {
+                    b.classList.remove('active', 'border-indigo-500', 'bg-indigo-500/15', 'text-white');
+                    b.classList.add('border-studio-border', 'bg-slate-800/60', 'text-slate-300');
+                });
+                btn.classList.add('active', 'border-indigo-500', 'bg-indigo-500/15', 'text-white');
+                btn.classList.remove('border-studio-border', 'bg-slate-800/60', 'text-slate-300');
+
+                state.exportBg = btn.dataset.bg;
+                updateResultPreview();
+            });
+        });
+
+        // --- Δημιουργία Τελικού Canvas & Αποθήκευση στον Υπολογιστή ---
+        function buildFinalExportCanvas(mimeType) {
+            const finalCanvas = document.createElement('canvas');
+            finalCanvas.width = state.croppedCanvas.width;
+            finalCanvas.height = state.croppedCanvas.height;
+            const fCtx = finalCanvas.getContext('2d');
+
+            // Το JPG δεν υποστηρίζει διαφάνεια, οπότε βάζουμε λευκό αν δεν έχει επιλεγεί χρώμα
+            if (state.exportBg !== 'transparent') {
+                fCtx.fillStyle = state.exportBg;
+                fCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+            } else if (mimeType === 'image/jpeg') {
+                fCtx.fillStyle = '#ffffff';
+                fCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+            }
+
+            fCtx.drawImage(state.croppedCanvas, 0, 0);
+            return finalCanvas;
+        }
+
+        function triggerFallbackDownload(blob, fullFileName) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = fullFileName;
+            link.href = url;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast(`Το αρχείο "${fullFileName}" αποθηκεύτηκε στον φάκελο Λήψεις!`, 'success');
+        }
+
+        async function saveImageToComputer(useFilePicker = false) {
+            if (!state.croppedCanvas) return;
+
+            const mimeType = exportFormatSelect.value;
+            const extMap = {
+                'image/png': 'png',
+                'image/jpeg': 'jpg',
+                'image/webp': 'webp'
+            };
+            const ext = extMap[mimeType] || 'png';
+            const rawName = (exportFilenameInput.value || `${state.fileName}-perikopi`).trim();
+            const cleanBaseName = rawName.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'eikona-perikopi';
+            const fullFileName = `${cleanBaseName}.${ext}`;
+
+            const finalCanvas = buildFinalExportCanvas(mimeType);
+
+            finalCanvas.toBlob(async (blob) => {
+                if (!blob) {
+                    showToast('Σφάλμα κατά τη δημιουργία του αρχείου εικόνας.', 'error');
+                    return;
+                }
+
+                // Χρήση του παραθύρου «Αποθήκευση ως...» του υπολογιστή αν υποστηρίζεται
+                if (useFilePicker && 'showSaveFilePicker' in window) {
+                    try {
+                        const fileHandle = await window.showSaveFilePicker({
+                            suggestedName: fullFileName,
+                            types: [{
+                                description: `Εικόνα ${ext.toUpperCase()}`,
+                                accept: { [mimeType]: [`.${ext}`] }
+                            }]
+                        });
+                        const writable = await fileHandle.createWritable();
+                        await writable.write(blob);
+                        await writable.close();
+                        showToast(`Η εικόνα αποθηκεύτηκε επιτυχώς ως "${fileHandle.name}"!`, 'success');
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') {
+                            return; // Ο χρήστης ακύρωσε το παράθυρο αποθήκευσης
+                        }
+                    }
+                }
+
+                triggerFallbackDownload(blob, fullFileName);
+            }, mimeType, 0.95);
+        }
+
+        // Κουμπί «Αποθήκευση στον Υπολογιστή» (επιλογή φακέλου & ονόματος)
+        btnSaveAs.addEventListener('click', () => saveImageToComputer(true));
+
+        // Κουμπί «Γρήγορη Λήψη» (απευθείας στον φάκελο Downloads)
+        btnDownload.addEventListener('click', () => saveImageToComputer(false));
+
+        // Επιστροφή στην επεξεργασία
+        btnBackToEdit.addEventListener('click', () => {
+            canvasStage.scrollIntoView({ behavior: 'smooth' });
+        });
+
+        // Εκκίνηση animation loop μετά τη φόρτωση του παραθύρου
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
